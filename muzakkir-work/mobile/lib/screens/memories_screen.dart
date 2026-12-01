@@ -147,7 +147,23 @@ class MemoriesScreen extends ConsumerWidget {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(memoriesListProvider),
+            onRefresh: () async {
+              try {
+                final refreshFuture = ref.refresh(memoriesListProvider.future);
+                await refreshFuture;
+              } catch (_) {
+                // Provider transitions to AsyncError to render the retry state;
+                // catching here ensures RefreshIndicator finishes instead of getting stuck.
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not refresh stored documents. Tap Retry to try again.'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              }
+            },
             child: ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: items.length,
