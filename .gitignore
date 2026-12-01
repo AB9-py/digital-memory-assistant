@@ -18,6 +18,11 @@ __pycache__/
 .packages
 build/
 **/build/
+**/android/local.properties
+**/android/.gradle/
+**/android/.cxx/
+**/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+**/windows/flutter/ephemeral/
 
 # IDE and operating-system files
 .idea/
