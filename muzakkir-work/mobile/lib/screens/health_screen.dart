@@ -347,6 +347,8 @@ class _StatusPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final footerText = footer;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -374,10 +376,10 @@ class _StatusPanel extends StatelessWidget {
               row,
               if (row != rows.last) const Divider(height: 20),
             ],
-            if (footer != null) ...[
+            if (footerText != null) ...[
               const SizedBox(height: 14),
               Text(
-                footer!,
+                footerText,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.error,
                       fontFamily: 'monospace',
