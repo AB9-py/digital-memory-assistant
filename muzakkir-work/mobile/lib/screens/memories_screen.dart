@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_error.dart';
 import '../models/memory_models.dart';
 import '../providers/api_providers.dart';
 
@@ -36,14 +37,14 @@ class MemoriesScreen extends ConsumerWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      final success = await deleteMemoryDocument(ref, memory.id);
+      final result = await deleteMemoryDocument(ref, memory.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              success
+              result.success
                   ? 'Deleted "${memory.originalFilename}".'
-                  : 'Failed to delete "${memory.originalFilename}".',
+                  : 'Could not delete "${memory.originalFilename}": ${result.errorMessage ?? 'Unknown error'}',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -92,7 +93,7 @@ class MemoriesScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  err.toString(),
+                  formatApiError(err),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -151,13 +152,13 @@ class MemoriesScreen extends ConsumerWidget {
               try {
                 final refreshFuture = ref.refresh(memoriesListProvider.future);
                 await refreshFuture;
-              } catch (_) {
+              } catch (error) {
                 // Provider transitions to AsyncError to render the retry state;
                 // catching here ensures RefreshIndicator finishes instead of getting stuck.
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Could not refresh stored documents. Tap Retry to try again.'),
+                    SnackBar(
+                      content: Text(formatApiError(error)),
                       behavior: SnackBarBehavior.floating,
                     ),
                   );

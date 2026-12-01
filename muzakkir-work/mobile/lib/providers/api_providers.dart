@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
 import '../core/api_config.dart';
+import '../core/api_error.dart';
 import '../models/health_status.dart';
 import '../models/memory_models.dart';
 import '../models/search_models.dart';
@@ -71,7 +72,11 @@ class SearchController extends AsyncNotifier<SearchResponse?> {
         '/api/v1/memories/search',
         data: payload.toJson(),
       );
-      return SearchResponse.fromJson(response.data ?? const <String, dynamic>{});
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException('Server returned an empty search response.');
+      }
+      return SearchResponse.fromJson(data);
     });
   }
 }
@@ -168,7 +173,12 @@ class UploadController extends AsyncNotifier<UploadResult?> {
         ),
       );
 
-      final data = response.data!;
+      final data = response.data;
+      if (data == null) {
+        throw const FormatException(
+          'Server returned an empty or invalid response after upload.',
+        );
+      }
       final result = UploadResult(
         memoryId: data['id'] as String? ?? '',
         filename: data['original_filename'] as String? ?? file.name,
@@ -197,20 +207,51 @@ final memoriesListProvider =
       'limit': 50,
     },
   );
-  final listResponse = MemoryListResponse.fromJson(response.data ?? const {});
+  final data = response.data;
+  if (data == null) {
+    throw const FormatException('Server returned an empty memories list.');
+  }
+  final listResponse = MemoryListResponse.fromJson(data);
   return listResponse.items;
 });
 
-Future<bool> deleteMemoryDocument(WidgetRef ref, String memoryId) async {
-  final dio = ref.read(dioProvider);
+class DeleteMemoryResult {
+  const DeleteMemoryResult({
+    required this.success,
+    this.errorMessage,
+  });
+
+  final bool success;
+  final String? errorMessage;
+}
+
+Future<DeleteMemoryResult> performDeleteMemory(
+  Dio dio,
+  String memoryId, {
+  String userId = demoUserId,
+}) async {
   try {
     await dio.delete<Map<String, dynamic>>(
       '/api/v1/memories/$memoryId',
-      queryParameters: {'user_id': demoUserId},
+      queryParameters: {'user_id': userId},
     );
-    ref.invalidate(memoriesListProvider);
-    return true;
-  } catch (_) {
-    return false;
+    return const DeleteMemoryResult(success: true);
+  } catch (error) {
+    return DeleteMemoryResult(
+      success: false,
+      errorMessage: formatApiError(error),
+    );
   }
+}
+
+Future<DeleteMemoryResult> deleteMemoryDocument(
+  WidgetRef ref,
+  String memoryId,
+) async {
+  final dio = ref.read(dioProvider);
+  final result = await performDeleteMemory(dio, memoryId);
+  if (result.success) {
+    ref.invalidate(memoriesListProvider);
+  }
+  return result;
 }

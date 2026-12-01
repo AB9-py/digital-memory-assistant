@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_config.dart';
+import '../core/api_error.dart';
 import '../providers/api_providers.dart';
 
 /// Validates and normalizes a backend server URL.
@@ -156,7 +157,7 @@ class HealthScreen extends ConsumerWidget {
                     ),
                   ],
                   footer:
-                      'Error: $error\n\nTroubleshooting:\n• If running locally: run uvicorn backend.main:app --port 8000\n• If on Android emulator: use http://10.0.2.2:8000\n• If on a physical phone: use your computer\'s local Wi-Fi IP (e.g. http://192.168.1.x:8000)',
+                      '${formatApiError(error)}\n\nTroubleshooting:\n• If running locally: cd backend && .\\.venv\\Scripts\\python.exe -m uvicorn backend.main:app --port 8000\n• If on Android emulator: use http://10.0.2.2:8000\n• If on a physical phone: use your computer\'s local Wi-Fi IP (e.g. http://192.168.1.x:8000)',
                 ),
               ],
             ),

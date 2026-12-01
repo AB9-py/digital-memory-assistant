@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_error.dart';
 import '../models/search_models.dart';
 import '../providers/api_providers.dart';
 
@@ -175,7 +176,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             error: (error, stackTrace) => _MessageCard(
               icon: Icons.error_outline,
               color: Colors.red.shade700,
-              message: 'Search failed: $error',
+              message: formatApiError(error),
             ),
             data: (response) {
               if (response == null) {
@@ -414,7 +415,7 @@ class _UploadStatusSheet extends ConsumerWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Upload error: $err',
+                    formatApiError(err),
                     style: TextStyle(color: Colors.red.shade700),
                   ),
                 ),
