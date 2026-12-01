@@ -4,74 +4,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api_config.dart';
 import '../providers/api_providers.dart';
 
+/// Validates and normalizes a backend server URL.
+/// Returns `null` if valid, or a user-friendly validation message otherwise.
+String? validateServerUrl(String input) {
+  final trimmed = input.trim().replaceAll(RegExp(r'/+$'), '');
+  if (trimmed.isEmpty) {
+    return 'Please enter a backend server URL.';
+  }
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null ||
+      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.host.isEmpty) {
+    return 'Enter a valid http:// or https:// URL (e.g. http://127.0.0.1:8000).';
+  }
+  return null;
+}
+
 class HealthScreen extends ConsumerWidget {
   const HealthScreen({super.key});
 
   void _showConfigureUrlDialog(BuildContext context, WidgetRef ref) {
     final currentUrl = ref.read(apiBaseUrlProvider);
-    final controller = TextEditingController(text: currentUrl);
 
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Configure Backend Server'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Select a preset or enter your backend server URL:',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'API Base URL',
-                hintText: 'http://127.0.0.1:8000',
-                prefixIcon: Icon(Icons.dns_outlined),
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.url,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                ActionChip(
-                  label: const Text('Localhost (127.0.0.1)'),
-                  onPressed: () {
-                    controller.text = localhostBaseUrl;
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Android (10.0.2.2)'),
-                  onPressed: () {
-                    controller.text = androidEmulatorBaseUrl;
-                  },
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final newUrl = controller.text.trim().replaceAll(RegExp(r'/+$'), '');
-              if (newUrl.isNotEmpty) {
-                ref.read(apiBaseUrlProvider.notifier).state = newUrl;
-                ref.invalidate(healthProvider);
-              }
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('Save & Reconnect'),
-          ),
-        ],
+      builder: (ctx) => _ConfigureServerDialog(
+        initialUrl: currentUrl,
+        onSave: (newUrl) {
+          ref.read(apiBaseUrlProvider.notifier).state = newUrl;
+          ref.invalidate(healthProvider);
+        },
       ),
     );
   }
@@ -468,6 +430,115 @@ class _StatusRow extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ConfigureServerDialog extends StatefulWidget {
+  const _ConfigureServerDialog({
+    required this.initialUrl,
+    required this.onSave,
+  });
+
+  final String initialUrl;
+  final ValueChanged<String> onSave;
+
+  @override
+  State<_ConfigureServerDialog> createState() => _ConfigureServerDialogState();
+}
+
+class _ConfigureServerDialogState extends State<_ConfigureServerDialog> {
+  late final TextEditingController _controller;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialUrl);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _setPreset(String url) {
+    _controller.text = url;
+    if (_errorText != null) {
+      setState(() => _errorText = null);
+    }
+  }
+
+  void _submit() {
+    final validationError = validateServerUrl(_controller.text);
+    if (validationError != null) {
+      setState(() => _errorText = validationError);
+      return;
+    }
+    final normalized = _controller.text.trim().replaceAll(RegExp(r'/+$'), '');
+    widget.onSave(normalized);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Configure Backend Server'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Select a preset or enter your backend server URL:',
+            style: TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            decoration: InputDecoration(
+              labelText: 'API Base URL',
+              hintText: 'http://127.0.0.1:8000',
+              prefixIcon: const Icon(Icons.dns_outlined),
+              border: const OutlineInputBorder(),
+              errorText: _errorText,
+              errorMaxLines: 2,
+            ),
+            keyboardType: TextInputType.url,
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ActionChip(
+                label: const Text('Localhost (127.0.0.1)'),
+                onPressed: () => _setPreset(localhostBaseUrl),
+              ),
+              ActionChip(
+                label: const Text('Android (10.0.2.2)'),
+                onPressed: () => _setPreset(androidEmulatorBaseUrl),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Save & Reconnect'),
         ),
       ],
     );
