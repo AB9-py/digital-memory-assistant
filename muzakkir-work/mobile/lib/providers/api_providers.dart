@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -45,7 +47,7 @@ final searchControllerProvider =
 
 class SearchController extends AsyncNotifier<SearchResponse?> {
   @override
-  Future<SearchResponse?> build() async => null;
+  FutureOr<SearchResponse?> build() => null;
 
   Future<void> search({
     required String query,
@@ -149,7 +151,7 @@ Future<MultipartFile> buildUploadMultipartFile(
 
 class UploadController extends AsyncNotifier<UploadResult?> {
   @override
-  Future<UploadResult?> build() async => null;
+  FutureOr<UploadResult?> build() => null;
 
   void reset() => state = const AsyncData(null);
 

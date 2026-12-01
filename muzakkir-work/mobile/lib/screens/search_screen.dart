@@ -7,9 +7,14 @@ import '../models/search_models.dart';
 import '../providers/api_providers.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key, this.onViewMemories});
+  const SearchScreen({
+    super.key,
+    this.onViewMemories,
+    this.pickFileOverride,
+  });
 
   final VoidCallback? onViewMemories;
+  final Future<PlatformFile?> Function()? pickFileOverride;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -19,6 +24,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _queryController =
       TextEditingController(text: "What is Banker's algorithm?");
   PlatformFile? _selectedFile;
+  bool _isUploading = false;
 
   static const _sampleQueries = [
     "What is Banker's algorithm?",
@@ -34,6 +40,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Future<void> _pickFile() async {
+    final override = widget.pickFileOverride;
+    if (override != null) {
+      final picked = await override();
+      if (!mounted || picked == null) {
+        return;
+      }
+      setState(() => _selectedFile = picked);
+      return;
+    }
+
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'txt', 'docx', 'png', 'jpg', 'jpeg'],
@@ -45,8 +61,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() => _selectedFile = result.files.single);
   }
 
-  void _onUploadPressed() {
-    if (_selectedFile == null) {
+  Future<void> _onUploadPressed() async {
+    final file = _selectedFile;
+    if (file == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please select a document or image file first.'),
@@ -56,30 +73,49 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return;
     }
 
-    // Reset previous state and trigger upload immediately
-    ref.read(uploadControllerProvider.notifier).reset();
-    ref.read(uploadControllerProvider.notifier).upload(file: _selectedFile!);
+    if (_isUploading || ref.read(uploadControllerProvider).isLoading) {
+      return;
+    }
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => _UploadStatusSheet(
-        file: _selectedFile!,
-        onClear: () {
-          setState(() => _selectedFile = null);
-          Navigator.of(ctx).pop();
-        },
-        onViewMemories: widget.onViewMemories,
-      ),
-    );
+    setState(() => _isUploading = true);
+    // Reset previous state and trigger upload immediately.
+    ref.read(uploadControllerProvider.notifier).reset();
+    final uploadFuture =
+        ref.read(uploadControllerProvider.notifier).upload(file: file);
+
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+        builder: (ctx) => _UploadStatusSheet(
+          file: file,
+          onClear: () {
+            setState(() => _selectedFile = null);
+            Navigator.of(ctx).pop();
+          },
+          onViewMemories: widget.onViewMemories,
+        ),
+      );
+      await uploadFuture;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _selectedFile = null;
+        });
+        ref.read(uploadControllerProvider.notifier).reset();
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final searchState = ref.watch(searchControllerProvider);
+    final uploadState = ref.watch(uploadControllerProvider);
+    final isUploadBusy = _isUploading || uploadState.isLoading;
 
     return Scaffold(
       appBar: AppBar(
@@ -101,6 +137,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           // Section 1: Ingestion & Upload Panel
           _UploadPanel(
             selectedFile: _selectedFile,
+            isBusy: isUploadBusy,
+            isLoading: uploadState.isLoading,
             onPickFile: _pickFile,
             onUploadPressed: _onUploadPressed,
           ),
@@ -235,11 +273,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 class _UploadPanel extends StatelessWidget {
   const _UploadPanel({
     required this.selectedFile,
+    required this.isBusy,
+    required this.isLoading,
     required this.onPickFile,
     required this.onUploadPressed,
   });
 
   final PlatformFile? selectedFile;
+  final bool isBusy;
+  final bool isLoading;
   final VoidCallback onPickFile;
   final VoidCallback onUploadPressed;
 
@@ -275,11 +317,12 @@ class _UploadPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasFile = selectedFile != null;
-    final fileName = selectedFile?.name ?? 'No document selected';
-    final ext = (selectedFile?.extension ?? '').toLowerCase();
+    final file = selectedFile;
+    final hasFile = file != null;
+    final fileName = file?.name ?? 'No document selected';
+    final ext = (file?.extension ?? '').toLowerCase();
     final fileSizeKb =
-        hasFile ? (selectedFile!.size / 1024).toStringAsFixed(1) : '0';
+        file != null ? (file.size / 1024).toStringAsFixed(1) : '0';
 
     return Card(
       child: Padding(
@@ -318,7 +361,7 @@ class _UploadPanel extends StatelessWidget {
                   ),
                 ),
                 OutlinedButton.icon(
-                  onPressed: onPickFile,
+                  onPressed: isBusy ? null : onPickFile,
                   icon: const Icon(Icons.folder_open, size: 18),
                   label: Text(hasFile ? 'Change' : 'Browse'),
                 ),
@@ -329,9 +372,14 @@ class _UploadPanel extends StatelessWidget {
               children: [
                 Expanded(
                   child: FilledButton.tonalIcon(
-                    onPressed: onUploadPressed,
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 20),
-                    label: const Text('Upload to Memory'),
+                    onPressed: isBusy ? null : onUploadPressed,
+                    icon: isLoading
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.cloud_upload_outlined, size: 20),
+                    label: Text(isLoading ? 'Uploading...' : 'Upload to Memory'),
                   ),
                 ),
               ],
@@ -458,7 +506,7 @@ class _UploadStatusSheet extends ConsumerWidget {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: onClear,
+                  onPressed: uploadState.isLoading ? null : onClear,
                   child: const Text('Remove File'),
                 ),
               ),
@@ -466,11 +514,12 @@ class _UploadStatusSheet extends ConsumerWidget {
               Expanded(
                 child: FilledButton(
                   onPressed: () {
+                    final onViewMemories = this.onViewMemories;
                     Navigator.of(context).pop();
                     if (uploadState.hasValue &&
                         uploadState.value != null &&
                         onViewMemories != null) {
-                      onViewMemories!();
+                      onViewMemories();
                     }
                   },
                   child: Text(
