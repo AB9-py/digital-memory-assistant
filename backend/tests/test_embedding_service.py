@@ -2,6 +2,8 @@ import math
 
 import pytest
 
+from backend.config import settings
+from backend.services import embedding as embedding_module
 from backend.services.embedding import (
     DeterministicEmbeddingProvider,
     get_embedding_provider,
@@ -64,6 +66,12 @@ async def test_deterministic_embedding_batch() -> None:
         assert batch_vecs[i] == single_vec
 
 
-def test_get_embedding_provider_factory() -> None:
+def test_get_embedding_provider_factory(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "deterministic")
+    monkeypatch.setattr(embedding_module, "_provider_instance", None)
+
     provider = get_embedding_provider()
-    assert provider is not None
+    assert isinstance(provider, DeterministicEmbeddingProvider)
+    assert provider.dimension == settings.EMBEDDING_DIM
+
+    monkeypatch.setattr(embedding_module, "_provider_instance", None)

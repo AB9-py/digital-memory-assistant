@@ -1,10 +1,14 @@
 import hashlib
 import logging
 import math
+import re
 from abc import ABC, abstractmethod
 from typing import Any
 
 import httpx
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from backend.config import settings
 
@@ -148,9 +152,12 @@ def get_embedding_provider() -> BaseEmbeddingProvider:
                 "Initialized OpenAIEmbeddingProvider (%s)", settings.EMBEDDING_MODEL
             )
         elif provider == "local":
-            _provider_instance = LocalEmbeddingProvider()
+            _provider_instance = LocalEmbeddingProvider(
+                model_name=settings.EMBEDDING_MODEL
+            )
             logger.info(
-                "Initialized LocalEmbeddingProvider (BAAI/bge-small-en-v1.5, dim=%s)",
+                "Initialized LocalEmbeddingProvider (%s, dim=%s)",
+                settings.EMBEDDING_MODEL,
                 _provider_instance.dimension,
             )
         else:
@@ -162,3 +169,79 @@ def get_embedding_provider() -> BaseEmbeddingProvider:
                 settings.EMBEDDING_DIM,
             )
     return _provider_instance
+
+
+def _parse_pgvector_dim(formatted_type: str | None) -> int | None:
+    if not formatted_type:
+        return None
+    match = re.fullmatch(r"vector\((\d+)\)", formatted_type.strip())
+    return int(match.group(1)) if match else None
+
+
+async def validate_embedding_configuration(
+    *,
+    db_engine: AsyncEngine | None = None,
+    provider: BaseEmbeddingProvider | None = None,
+    configured_dim: int | None = None,
+    model_column_dim: int | None = None,
+) -> None:
+    """
+    Fail fast if EMBEDDING_DIM mismatches the SQLAlchemy model, live embedding
+    provider output, or PostgreSQL pgvector column dimension.
+    """
+    from backend.models.chunk import Chunk
+
+    expected_dim = configured_dim if configured_dim is not None else settings.EMBEDDING_DIM
+    orm_dim = (
+        model_column_dim
+        if model_column_dim is not None
+        else getattr(Chunk.embedding.type, "dim", None)
+    )
+    if orm_dim is not None and orm_dim != expected_dim:
+        raise RuntimeError(
+            f"ORM Chunk.embedding dimension ({orm_dim}) does not match "
+            f"configured EMBEDDING_DIM ({expected_dim})."
+        )
+
+    active_provider = provider or get_embedding_provider()
+    sample_vec = await active_provider.embed_text("dimension check")
+    actual_dim = len(sample_vec)
+    if actual_dim != expected_dim:
+        raise RuntimeError(
+            f"Embedding provider '{settings.EMBEDDING_PROVIDER}' produced "
+            f"{actual_dim}-dim vectors, but EMBEDDING_DIM is configured as {expected_dim}."
+        )
+
+    if db_engine is None:
+        return
+
+    try:
+        async with db_engine.connect() as conn:
+            result = await conn.execute(
+                text(
+                    """
+                    SELECT format_type(a.atttypid, a.atttypmod)
+                    FROM pg_attribute a
+                    JOIN pg_class c ON a.attrelid = c.oid
+                    JOIN pg_namespace n ON c.relnamespace = n.oid
+                    WHERE n.nspname = 'public'
+                      AND c.relname = 'chunks'
+                      AND a.attname = 'embedding'
+                      AND NOT a.attisdropped
+                    """
+                )
+            )
+            formatted_type = result.scalar_one_or_none()
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning(
+            "Skipping DB pgvector dimension check (database unreachable): %s", exc
+        )
+        return
+
+    db_dim = _parse_pgvector_dim(formatted_type)
+    if db_dim is not None and db_dim != expected_dim:
+        raise RuntimeError(
+            f"Database column chunks.embedding is vector({db_dim}), which does not "
+            f"match configured EMBEDDING_DIM={expected_dim}. Run 'alembic upgrade head' "
+            f"or update EMBEDDING_DIM in .env."
+        )

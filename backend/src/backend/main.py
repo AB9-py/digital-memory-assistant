@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import APIRouter, FastAPI
@@ -5,12 +7,22 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.memories import router as memories_router
 from backend.config import settings
-from backend.database import check_db_connection
+from backend.database import check_db_connection, engine
+from backend.services.embedding import validate_embedding_configuration
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Validate embedding configuration and DB vector dimension on startup."""
+    await validate_embedding_configuration(db_engine=engine)
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="Backend API for Digital Memory Assistant with pgvector semantic retrieval.",
+    lifespan=lifespan,
 )
 
 # Enable CORS for Flutter web / frontend clients

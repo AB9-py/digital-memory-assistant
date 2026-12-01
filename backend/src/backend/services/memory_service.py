@@ -17,7 +17,13 @@ class MemoryService:
     """Service for managing memory records, file attachments, and vector chunks."""
 
     def __init__(self, embedding_provider: BaseEmbeddingProvider | None = None) -> None:
-        self.embedding_provider = embedding_provider or get_embedding_provider()
+        self._embedding_provider = embedding_provider
+
+    @property
+    def embedding_provider(self) -> BaseEmbeddingProvider:
+        if self._embedding_provider is None:
+            self._embedding_provider = get_embedding_provider()
+        return self._embedding_provider
 
     async def ensure_user_exists(
         self, db: AsyncSession, user_id: uuid.UUID, email: str | None = None
