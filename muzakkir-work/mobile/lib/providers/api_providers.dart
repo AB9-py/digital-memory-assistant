@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
@@ -94,6 +95,53 @@ class UploadResult {
 final uploadControllerProvider =
     AsyncNotifierProvider<UploadController, UploadResult?>(UploadController.new);
 
+/// Builds a [MultipartFile] from a [PlatformFile] safely across Web, Mobile, and Desktop.
+///
+/// Checks [PlatformFile.bytes] first so [PlatformFile.path] (which throws on Web when
+/// `kIsWeb` is true) is never accessed unnecessarily. Falls back to [PlatformFile.path]
+/// and [PlatformFile.readStream] only when `!isWeb`.
+Future<MultipartFile> buildUploadMultipartFile(
+  PlatformFile file, {
+  bool isWeb = kIsWeb,
+}) async {
+  final bytes = file.bytes;
+  if (bytes != null) {
+    if (bytes.isEmpty) {
+      throw ArgumentError(
+        'Selected file "${file.name}" is empty (0 bytes). Please select a non-empty file.',
+      );
+    }
+    return MultipartFile.fromBytes(bytes, filename: file.name);
+  }
+
+  if (!isWeb) {
+    final path = file.path;
+    if (path != null && path.isNotEmpty) {
+      return MultipartFile.fromFile(path, filename: file.name);
+    }
+
+    final stream = file.readStream;
+    if (stream != null) {
+      if (file.size <= 0) {
+        throw ArgumentError(
+          'Selected file "${file.name}" is empty (0 bytes). Please select a non-empty file.',
+        );
+      }
+      return MultipartFile.fromStream(
+        () => stream,
+        file.size,
+        filename: file.name,
+      );
+    }
+  }
+
+  throw StateError(
+    isWeb
+        ? 'Could not read bytes for "${file.name}" in browser. Please re-select the file.'
+        : 'Selected file "${file.name}" has no readable bytes, path, or stream. Please re-select the file.',
+  );
+}
+
 class UploadController extends AsyncNotifier<UploadResult?> {
   @override
   Future<UploadResult?> build() async => null;
@@ -107,22 +155,8 @@ class UploadController extends AsyncNotifier<UploadResult?> {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
       final dio = ref.read(dioProvider);
-      final FormData formData;
-      final path = file.path;
-
-      if (path != null && path.isNotEmpty) {
-        formData = FormData.fromMap({
-          'file': await MultipartFile.fromFile(path, filename: file.name),
-        });
-      } else if (file.bytes != null && file.bytes!.isNotEmpty) {
-        formData = FormData.fromMap({
-          'file': MultipartFile.fromBytes(file.bytes!, filename: file.name),
-        });
-      } else {
-        throw Exception(
-          'File data is unreadable. Please re-select the file.',
-        );
-      }
+      final multipartFile = await buildUploadMultipartFile(file);
+      final formData = FormData.fromMap({'file': multipartFile});
 
       final response = await dio.post<Map<String, dynamic>>(
         '/api/v1/memories/upload',
