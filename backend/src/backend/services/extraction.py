@@ -24,6 +24,10 @@ _OVERLAP_WORDS = 38
 _DOCX_PARAS_PER_PAGE = 20
 
 
+class OcrUnavailableError(RuntimeError):
+    """Raised when image OCR is requested but Tesseract OCR is not installed."""
+
+
 class _PageText(NamedTuple):
     page_number: int
     text: str
@@ -92,8 +96,15 @@ def _extract_image(path: Path) -> list[ChunkBase]:
     import pytesseract  # type: ignore[import-untyped]
     from PIL import Image  # type: ignore[import-untyped]
 
-    img = Image.open(str(path))
-    text = pytesseract.image_to_string(img)
+    try:
+        with Image.open(str(path)) as img:
+            text = pytesseract.image_to_string(img)
+    except pytesseract.TesseractNotFoundError as exc:
+        raise OcrUnavailableError(
+            "Image OCR requires the Tesseract OCR binary, which is not installed "
+            "or not on PATH. Install Tesseract OCR on Windows via "
+            "'winget install UB-Mannheim.TesseractOCR', or upload a PDF, DOCX, or TXT file instead."
+        ) from exc
     return _pages_to_chunks([_PageText(page_number=1, text=text)])
 
 

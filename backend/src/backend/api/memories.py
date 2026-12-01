@@ -13,7 +13,7 @@ from backend.schemas.memory import (
     MemoryRead,
 )
 from backend.schemas.search import SearchRequest, SearchResponse
-from backend.services.extraction import extract_chunks
+from backend.services.extraction import OcrUnavailableError, extract_chunks
 from backend.services.memory_service import memory_service
 from backend.services.retrieval_service import retrieval_service
 
@@ -68,6 +68,12 @@ async def upload_memory(
     file_type = _ALLOWED_EXTENSIONS[suffix]
     try:
         chunks = extract_chunks(dest_path, file_type)
+    except OcrUnavailableError as exc:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
         dest_path.unlink(missing_ok=True)
         raise HTTPException(
