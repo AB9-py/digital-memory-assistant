@@ -1,6 +1,7 @@
 import math
 
 import pytest
+
 from backend.config import settings
 from backend.services import embedding as embedding_module
 from backend.services.embedding import (

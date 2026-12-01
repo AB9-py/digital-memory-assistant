@@ -4,8 +4,9 @@ from unittest.mock import patch
 
 import pytesseract
 import pytest
-from backend.services.extraction import OcrUnavailableError, extract_chunks
 from PIL import Image
+
+from backend.services.extraction import OcrUnavailableError, extract_chunks
 
 
 def test_image_extraction_missing_tesseract_raises_actionable_error(

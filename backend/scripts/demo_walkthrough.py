@@ -12,8 +12,10 @@ Demonstrates:
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import patch
+
+from fastapi.testclient import TestClient
 
 from backend.database import get_db
 from backend.main import app
@@ -21,7 +23,6 @@ from backend.models.memory import Memory
 from backend.schemas.chunk import ChunkSearchResult
 from backend.schemas.memory import MemoryIngestRequest, MemoryStatus
 from backend.services.embedding import DeterministicEmbeddingProvider
-from fastapi.testclient import TestClient
 
 # ANSI color codes for presentation formatting
 CYAN = "\033[96m"
@@ -52,7 +53,7 @@ class InMemoryDemoStore:
 
     async def ingest_memory_with_chunks(self, db, payload: MemoryIngestRequest) -> Memory:
         mem_id = uuid.uuid4()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         memory = Memory(
             id=mem_id,
