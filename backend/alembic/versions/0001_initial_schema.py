@@ -9,10 +9,9 @@ Create Date: 2026-09-06 09:47:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+from alembic import op
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects import postgresql
-
-from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "0001_initial_schema"

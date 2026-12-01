@@ -2,10 +2,9 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from pydantic import ValidationError
-
 from backend.schemas.chunk import ChunkCreate, ChunkSearchResult
 from backend.schemas.memory import MemoryCreate, MemoryRead, MemoryStatus
+from pydantic import ValidationError
 
 
 def test_memory_create_schema() -> None:

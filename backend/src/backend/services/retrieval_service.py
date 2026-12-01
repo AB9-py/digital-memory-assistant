@@ -1,14 +1,13 @@
 import logging
 import uuid
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from backend.config import settings
 from backend.models.chunk import Chunk
 from backend.models.memory import Memory
 from backend.schemas.chunk import ChunkSearchResult
 from backend.services.embedding import BaseEmbeddingProvider, get_embedding_provider
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

@@ -2,12 +2,11 @@ import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
-from fastapi.testclient import TestClient
-
 from backend.main import app
 from backend.models.memory import Memory
 from backend.schemas.chunk import ChunkSearchResult
 from backend.schemas.memory import MemoryStatus
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

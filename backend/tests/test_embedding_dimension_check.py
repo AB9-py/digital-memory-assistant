@@ -2,13 +2,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from sqlalchemy.exc import OperationalError
-
 from backend.config import Settings
 from backend.services.embedding import (
     DeterministicEmbeddingProvider,
     validate_embedding_configuration,
 )
+from sqlalchemy.exc import OperationalError
 
 
 def test_default_config_matches_migration_0002() -> None:

@@ -8,7 +8,6 @@ Create Date: 2026-09-22
 
 from collections.abc import Sequence
 
-from pgvector.sqlalchemy import Vector
 from alembic import op
 
 revision: str = "0002_resize_embedding_384"

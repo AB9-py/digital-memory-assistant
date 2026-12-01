@@ -11,10 +11,9 @@ Demonstrates:
   6. Grounding / Negative Query Filtering
 """
 
-from datetime import datetime, timezone
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch
-from fastapi.testclient import TestClient
 
 from backend.database import get_db
 from backend.main import app
@@ -22,6 +21,7 @@ from backend.models.memory import Memory
 from backend.schemas.chunk import ChunkSearchResult
 from backend.schemas.memory import MemoryIngestRequest, MemoryStatus
 from backend.services.embedding import DeterministicEmbeddingProvider
+from fastapi.testclient import TestClient
 
 # ANSI color codes for presentation formatting
 CYAN = "\033[96m"
